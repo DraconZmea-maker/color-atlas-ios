@@ -1,0 +1,54 @@
+name: Build Color Atlas IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: xcodebuild -version
+
+      - name: Locate source files
+        run: |
+          if [ -f Color-Atlas-iOS-project.zip ]; then
+            mkdir -p "$RUNNER_TEMP/imported"
+            unzip -q Color-Atlas-iOS-project.zip -d "$RUNNER_TEMP/imported"
+            echo "PROJECT_DIR=$RUNNER_TEMP/imported/NumberCanvas" >> "$GITHUB_ENV"
+          else
+            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build iPhone app without a signing certificate
+        run: |
+          cd "$PROJECT_DIR"
+          xcodebuild \
+            -project NumberCanvas.xcodeproj \
+            -scheme NumberCanvas \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA for your signer
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NumberCanvas.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$GITHUB_WORKSPACE/Color-Atlas-unsigned.ipa" Payload
+
+      - name: Publish downloadable IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Color-Atlas-unsigned-IPA
+          path: Color-Atlas-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
